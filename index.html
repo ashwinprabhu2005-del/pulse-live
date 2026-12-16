@@ -224,7 +224,7 @@ $('connect').onclick = async () => {
   if (wanted) return stop();
   $('note').textContent = '';
   try {
-    const picked = await navigator.bluetooth.requestDevice({ filters: [{ services: ['heart_rate'] }] });
+    const picked = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: ['heart_rate'] });
     if (device) device.removeEventListener('gattserverdisconnected', lost);
     device = picked;
   } catch (e) {
