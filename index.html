@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>Pulse Live</title>
+<style>
+:root{--card:#2a2e32;--track:#3c4146;--dim:#9e9e9e;--green:#17ed05;--yellow:#ffde00;--red:#ff0026;--blue:#0094e8;--teal:#00ed9e}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:linear-gradient(#29303a,#13171c 45%,#050608) fixed;color:#fff;font:15px/1.45 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 14px) 16px 32px;min-height:100vh;max-width:520px;margin:auto}
+.caps{text-transform:uppercase;letter-spacing:.1em;font-weight:700;font-size:12px}
+.dim{color:var(--dim)}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.logo{letter-spacing:.35em;font-size:17px;font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;margin-right:6px}
+.live .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+.hero{text-align:center}
+.heart{width:230px;max-width:70vw;display:block;margin:4px auto;position:relative}
+.heart svg{width:100%;display:block;transform-origin:50% 55%}
+.heart path{fill:#d5112f}
+.heart b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:66px;font-weight:700;padding-bottom:12px}
+.beating svg{animation:beat var(--beat,1s) ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.09)}24%{transform:scale(.98)}36%{transform:scale(1.05)}55%{transform:scale(1)}}
+canvas{width:100%;height:120px;display:block;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.grid .card{text-align:center;padding:12px 6px}
+.num{font-size:28px;font-weight:700}
+.bar{height:10px;border-radius:5px;background:var(--track);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;width:0;transition:width .6s,background .6s}
+button{font:inherit;font-weight:700;border:0;border-radius:30px;padding:15px;width:100%;background:#fff;color:#000;margin-bottom:12px}
+button.ghost{background:var(--card);color:#fff}
+input{font:inherit;width:74px;background:var(--track);color:#fff;border:0;border-radius:8px;padding:8px;text-align:center}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#note{color:var(--yellow);margin-bottom:12px;text-align:center}
+#note:empty{display:none}
+ol{padding-left:20px;margin-top:8px}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="top"><span class="logo">PULSE</span><span class="caps dim" id="status"><i class="dot"></i><span id="statusText">Not connected</span></span></div>
+
+<div class="card" id="unsupported" hidden>
+  <div class="caps">This browser can't use Bluetooth</div>
+  <ol>
+    <li>Install <b>Bluefy – Web BLE Browser</b> from the App Store.</li>
+    <li>Open this same page inside Bluefy.</li>
+    <li>Tap <b>Connect strap</b>.</li>
+  </ol>
+</div>
+
+<div id="note" role="status"></div>
+<button id="connect">Connect strap</button>
+
+<div class="card hero">
+  <div class="heart" id="heart">
+    <svg viewBox="0 0 100 92" aria-hidden="true"><path d="M50 90C20 68 2 50 2 29 2 13 14 2 28 2c9 0 17 5 22 13C55 7 63 2 72 2c14 0 26 11 26 27 0 21-18 39-48 61z"/></svg>
+    <b id="bpm">--</b>
+  </div>
+  <div class="caps dim">Beats per minute</div>
+  <canvas id="trace" aria-label="Heart rate over the last two minutes"></canvas>
+  <div class="caps dim">Last 2 minutes</div>
+</div>
+
+<div class="grid">
+  <div class="card"><div class="num" id="min">--</div><div class="caps dim">Low</div></div>
+  <div class="card"><div class="num" id="avg">--</div><div class="caps dim">Average</div></div>
+  <div class="card"><div class="num" id="max">--</div><div class="caps dim">High</div></div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin:0"><span class="caps">Heart rate zone</span><b id="zone">--</b></div>
+  <div class="bar"><i id="zoneBar"></i></div>
+  <div class="row"><span class="dim">Your max heart rate</span><input id="maxhr" type="number" inputmode="numeric" min="120" max="230"></div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin:0"><span class="caps">Stress estimate (0–3)</span><b class="num" id="stress">--</b></div>
+  <div class="bar"><i id="stressBar"></i></div>
+  <div class="dim" id="stressWhy">Connect your strap to start.</div>
+  <div class="row"><span class="dim">Your calm heart rate</span><input id="rest" type="number" inputmode="numeric" min="35" max="120"></div>
+  <div class="row"><span class="caps">HRV (RMSSD)</span><b id="hrv">--</b></div>
+</div>
+
+<p class="dim" style="font-size:13px">Turn on <b>Heart Rate Broadcast</b> in your strap's app first. Keep this page open with the screen on. Your readings stay on this phone and are never sent anywhere. These are rough estimates, not medical advice, and not WHOOP's own scores. Not affiliated with WHOOP.</p>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let device = null, wanted = false, connecting = false, lastBeat = 0;
+let history = [], rr = [], count = 0, sum = 0, lo = 999, hi = 0;
+
+const load = (k, d) => { try { return +localStorage.getItem(k) || d } catch (e) { return d } };
+for (const [id, def] of [['maxhr', 190], ['rest', 65]]) {
+  $(id).value = load(id, def);
+  $(id).onchange = () => { try { localStorage.setItem(id, $(id).value) } catch (e) {} };
+}
+
+function setStatus(text, live) {
+  $('statusText').textContent = text;
+  $('status').classList.toggle('live', !!live);
+}
+
+// Bluetooth Heart Rate Measurement characteristic
+function parse(v) {
+  if (v.byteLength < 2) return null;
+  const flags = v.getUint8(0);
+  let i = 1, hr;
+  if (flags & 1) { if (v.byteLength < 3) return null; hr = v.getUint16(1, true); i = 3 }
+  else { hr = v.getUint8(1); i = 2 }
+  if (flags & 8) i += 2;
+  const gaps = [];
+  if (flags & 16) for (; i + 1 < v.byteLength; i += 2) gaps.push(v.getUint16(i, true) / 1024 * 1000);
+  return { hr, gaps };
+}
+
+function rmssd(now) {
+  rr = rr.filter(x => now - x.t < 60000);
+  let n = 0, s = 0;
+  for (let i = 1; i < rr.length; i++) {
+    const a = rr[i - 1].v, b = rr[i].v;
+    if (Math.abs(b - a) / a > 0.2) continue;
+    s += (b - a) ** 2; n++;
+  }
+  return n >= 15 ? Math.sqrt(s / n) : null;
+}
+
+function onBeat(e) {
+  const p = parse(e.target.value);
+  if (!p || p.hr < 25 || p.hr > 250) return;
+  const now = Date.now();
+  lastBeat = now;
+  for (const v of p.gaps) if (v >= 300 && v <= 2000) rr.push({ t: now, v });
+  history.push({ t: now, hr: p.hr });
+  history = history.filter(x => now - x.t <= 120000);
+  count++; sum += p.hr; lo = Math.min(lo, p.hr); hi = Math.max(hi, p.hr);
+
+  setStatus('Live', true);
+  $('note').textContent = '';
+  $('bpm').textContent = p.hr;
+  $('heart').classList.add('beating');
+  $('heart').style.setProperty('--beat', (60 / p.hr).toFixed(2) + 's');
+  $('min').textContent = lo; $('max').textContent = hi; $('avg').textContent = Math.round(sum / count);
+
+  const pct = p.hr / (+$('maxhr').value || 190) * 100;
+  const z = pct < 50 ? 0 : Math.min(5, Math.floor((pct - 50) / 10) + 1);
+  $('zone').textContent = z ? 'Zone ' + z : 'Resting';
+  $('zoneBar').style.width = Math.min(100, pct) + '%';
+  $('zoneBar').style.background = ['#9e9e9e', '#7aa1ba', '#0094e8', '#00ed9e', '#ffde00', '#ff0026'][z];
+
+  // Heart rate against the calm value; HRV against a typical 50 ms when the strap sends it
+  const rest = +$('rest').value || 65, h = rmssd(now);
+  let dev = (p.hr - rest) / 10;
+  if (h) dev = 0.45 * dev + 0.55 * (Math.log(50) - Math.log(h)) / 0.35;
+  const s = Math.min(3, Math.max(0, 1 + 0.8 * dev));
+  $('stress').textContent = s.toFixed(1);
+  $('stressBar').style.width = s / 3 * 100 + '%';
+  $('stressBar').style.background = s < 1 ? 'var(--blue)' : s < 2 ? 'var(--yellow)' : 'var(--red)';
+  $('hrv').textContent = h ? Math.round(h) + ' ms' : '--';
+  $('stressWhy').textContent = h ? 'From heart rate and beat-to-beat timing.'
+    : 'From heart rate only, so it is very rough. Moving raises it too.';
+  draw();
+}
+
+function draw() {
+  const c = $('trace'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = w * r; c.height = h * r;
+  const g = c.getContext('2d');
+  g.scale(r, r);
+  if (history.length < 2) return;
+  const values = history.map(x => x.hr), min = Math.min(...values) - 5, max = Math.max(...values) + 5;
+  const now = Date.now();
+  g.beginPath();
+  history.forEach((p, i) => {
+    const x = w - (now - p.t) / 120000 * w, y = h - (p.hr - min) / (max - min) * h;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.strokeStyle = '#0094e8'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
+}
+
+let lock = null;
+async function keepAwake() {
+  try { lock = await navigator.wakeLock.request('screen') } catch (e) {}
+}
+
+async function link() {
+  if (connecting || !device) return;
+  connecting = true;
+  try {
+    setStatus('Connecting');
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService('heart_rate');
+    const ch = await service.getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged', onBeat);
+    await ch.startNotifications();
+    lastBeat = Date.now();
+    setStatus('Waiting for beats');
+  } catch (e) {
+    setStatus('Not connected');
+    $('note').textContent = 'Could not connect. Check the strap is near and broadcasting. Retrying…';
+    try { device.gatt.disconnect() } catch (x) {}
+    if (wanted) setTimeout(link, 4000);
+  } finally { connecting = false }
+}
+
+function lost() {
+  setStatus('Not connected');
+  $('bpm').textContent = '--';
+  $('heart').classList.remove('beating');
+  if (wanted) { $('note').textContent = 'Strap disconnected. Reconnecting…'; setTimeout(link, 1500) }
+}
+
+function stop() {
+  wanted = false;
+  try { device.gatt.disconnect() } catch (e) {}
+  lost();
+  $('note').textContent = '';
+  $('connect').textContent = 'Connect strap';
+  $('connect').className = '';
+  if (lock) lock.release().catch(() => {});
+}
+
+$('connect').onclick = async () => {
+  if (wanted) return stop();
+  $('note').textContent = '';
+  try {
+    const picked = await navigator.bluetooth.requestDevice({ filters: [{ services: ['heart_rate'] }] });
+    if (device) device.removeEventListener('gattserverdisconnected', lost);
+    device = picked;
+  } catch (e) {
+    $('note').textContent = 'No strap chosen. Turn on Heart Rate Broadcast and Bluetooth, then try again.';
+    return;
+  }
+  wanted = true;
+  device.addEventListener('gattserverdisconnected', lost);
+  $('connect').textContent = 'Disconnect';
+  $('connect').className = 'ghost';
+  keepAwake();
+  link();
+};
+
+// A silent strap should not keep showing an old number
+setInterval(() => {
+  if (wanted && lastBeat && Date.now() - lastBeat > 8000) {
+    $('bpm').textContent = '--';
+    $('heart').classList.remove('beating');
+    setStatus('No signal');
+  }
+}, 2000);
+document.addEventListener('visibilitychange', () => { if (wanted && !document.hidden) keepAwake() });
+
+if (!navigator.bluetooth) {
+  $('unsupported').hidden = false;
+  $('connect').hidden = true;
+}
+</script>
+</body></html>
